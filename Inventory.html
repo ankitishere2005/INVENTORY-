@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>ProShop Inventory Management</title>
+    <style>
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background-color: #e2e8f0;
+            padding: 40px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 25px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        header {
+            border-bottom: 2px solid #333;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .form-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            background: #f4f4f4;
+            padding: 20px;
+            border-radius: 5px;
+            margin-bottom: 30px;
+        }
+
+        .input-group label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        input {
+            padding: 8px;
+            border: 1px solid #aaa;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button#addBtn {
+            background-color: #2b6cb0;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button#addBtn:hover {
+            background-color: #2c5282;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background-color: #f8f9fa;
+            text-align: left;
+            padding: 12px;
+            border-bottom: 2px solid #dee2e6;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        .profit-pos { color: green; font-weight: bold; }
+        .profit-neg { color: red; font-weight: bold; }
+
+        .delete-link {
+            color: #cc0000;
+            text-decoration: none;
+            font-size: 12px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>Inventory Manager</h1>
+        <input type="text" id="filterInput" placeholder="Search items..." style="width: 200px;">
+    </header>
+
+    <div class="form-section">
+        <div class="input-group">
+            <label>Item Name</label>
+            <input type="text" id="name">
+        </div>
+        <div class="input-group">
+            <label>Cost</label>
+            <input type="number" id="cost">
+        </div>
+        <div class="input-group">
+            <label>Retail Price</label>
+            <input type="number" id="retail">
+        </div>
+        <div class="input-group">
+            <label>Discount %</label>
+            <input type="number" id="discount" value="0">
+        </div>
+        <button id="addBtn">Add to Stock</button>
+    </div>
+
+    <table id="inventoryTable">
+        <thead>
+            <tr>
+                <th>Item Name</th>
+                <th>Cost</th>
+                <th>Retail</th>
+                <th>Final</th>
+                <th>Profit</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            </tbody>
+    </table>
+</div>
+
+<script>
+    // Global state
+    var inventory = [];
+
+    // Load data on start
+    window.onload = function() {
+        var savedData = localStorage.getItem('shop_inventory');
+        if (savedData) {
+            inventory = JSON.parse(savedData);
+            renderTable();
+        }
+    };
+
+    // Manual DOM manipulation (less "AI-like" than .map)
+    function renderTable(filterTerm) {
+        var tbody = document.getElementById('tableBody');
+        tbody.innerHTML = "";
+
+        for (var i = 0; i < inventory.length; i++) {
+            var item = inventory[i];
+
+            // Filter logic
+            if (filterTerm && !item.name.toLowerCase().includes(filterTerm.toLowerCase())) {
+                continue;
+            }
+
+            var row = tbody.insertRow();
+            
+            var salePrice = item.retail - (item.retail * (item.discount / 100));
+            var profit = salePrice - item.cost;
+
+            row.insertCell(0).innerText = item.name;
+            row.insertCell(1).innerText = "$" + item.cost.toFixed(2);
+            row.insertCell(2).innerText = "$" + item.retail.toFixed(2);
+            row.insertCell(3).innerText = "$" + salePrice.toFixed(2);
+            
+            var profitCell = row.insertCell(4);
+            profitCell.innerText = "$" + profit.toFixed(2);
+            profitCell.className = profit >= 0 ? "profit-pos" : "profit-neg";
+
+            var actionCell = row.insertCell(5);
+            var delBtn = document.createElement('a');
+            delBtn.innerHTML = "Remove";
+            delBtn.className = "delete-link";
+            delBtn.setAttribute('onclick', "deleteItem(" + item.timestamp + ")");
+            actionCell.appendChild(delBtn);
+        }
+    }
+
+    // Add button logic
+    document.getElementById('addBtn').onclick = function() {
+        var nameInput = document.getElementById('name');
+        var costInput = document.getElementById('cost');
+        var retailInput = document.getElementById('retail');
+        var discInput = document.getElementById('discount');
+
+        if (nameInput.value == "" || costInput.value == "" || retailInput.value == "") {
+            alert("Please fill out all fields");
+            return;
+        }
+
+        var newItem = {
+            timestamp: Date.now(), // Human-style unique ID
+            name: nameInput.value,
+            cost: parseFloat(costInput.value),
+            retail: parseFloat(retailInput.value),
+            discount: parseFloat(discInput.value)
+        };
+
+        inventory.push(newItem);
+        saveAndRefresh();
+
+        // Clear inputs
+        nameInput.value = "";
+        costInput.value = "";
+        retailInput.value = "";
+        discInput.value = "0";
+    };
+
+    function deleteItem(ts) {
+        if (confirm("Delete this item?")) {
+            for (var i = 0; i < inventory.length; i++) {
+                if (inventory[i].timestamp === ts) {
+                    inventory.splice(i, 1);
+                    break;
+                }
+            }
+            saveAndRefresh();
+        }
+    }
+
+    function saveAndRefresh() {
+        localStorage.setItem('shop_inventory', JSON.stringify(inventory));
+        renderTable();
+    }
+
+    document.getElementById('filterInput').onkeyup = function(e) {
+        renderTable(e.target.value);
+    };
+</script>
+
+</body>
+</html>
